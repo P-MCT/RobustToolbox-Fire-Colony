@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Robust.Client.Graphics;
+using Robust.Client.Input;
+using Robust.Shared.GameObjects;
+using Robust.Shared.Timing;
 using Robust.Client.Placement;
 using Robust.Client.Placement.Modes;
 using Robust.Client.ResourceManagement;
@@ -22,11 +25,22 @@ public sealed partial class TileSpawningUIController : UIController
     [Dependency] private IPlacementManager _placement = default!;
     [Dependency] private IResourceCache _resources = default!;
     [Dependency] private ITileDefinitionManager _tiles = default!;
+    [Dependency] private IEyeManager _eye = default!;
+    [Dependency] private IInputManager _input = default!;
+    [Dependency] private IEntityManager _entities = default!;
+
+    /// <summary>Last text shown in the hover label, so the label is only touched when the hovered tile changes.</summary>
+    private string? _hoverText;
 
     private TileSpawnWindow? _window;
     private bool _init;
 
     private readonly List<ITileDefinition> _shownTiles = [];
+
+    /// <summary>
+    /// Category filter picked in the window: null shows every tile, an empty string the uncategorised ones.
+    /// </summary>
+    private string? _category;
 
     private int? _currentTileType;
 
@@ -47,6 +61,45 @@ public sealed partial class TileSpawningUIController : UIController
         _placement.PlacementChanged += OnPlacementChanged;
         _placement.DirectionChanged += OnDirectionChanged;
         _placement.MirroredChanged += OnMirroredChanged;
+    }
+
+    public override void FrameUpdate(FrameEventArgs args)
+    {
+        base.FrameUpdate(args);
+
+        if (_window == null || _window.Disposed || !_window.IsOpen)
+            return;
+
+        var text = GetHoverText();
+        if (text == _hoverText)
+            return;
+
+        _hoverText = text;
+        _window.HoverLabel.Text = text;
+    }
+
+    /// <summary>
+    /// Name and ID of the tile under the mouse, so mappers can identify a floor without opening the tile picker.
+    /// </summary>
+    private string GetHoverText()
+    {
+        var mouse = _eye.PixelToMap(_input.MouseScreenPosition);
+        var maps = _entities.System<SharedMapSystem>();
+        if (mouse.MapId == MapId.Nullspace ||
+            !maps.TryFindGridAt(mouse, out var gridUid, out var grid))
+        {
+            return Loc.GetString("tile-spawn-window-hover-none");
+        }
+
+        var indices = maps.WorldToTile(gridUid, grid, mouse.Position);
+        var tile = maps.GetTileRef(gridUid, grid, indices).Tile;
+        var def = _tiles[tile.TypeId];
+
+        return Loc.GetString("tile-spawn-window-hover",
+            ("name", Loc.GetString(def.Name)),
+            ("id", def.ID),
+            ("x", indices.X),
+            ("y", indices.Y));
     }
 
     private void StartTilePlacement(int tileType)
@@ -140,6 +193,8 @@ public sealed partial class TileSpawningUIController : UIController
         _window.RotationLabel.FontColorOverride = _mirrorableTile ? Color.White : Color.Gray;
         _window.MirroredButton.Pressed = _mirroredTile;
         _window.MirroredButton.OnToggled += OnTileMirroredToggled;
+        _window.CategoryButton.OnItemSelected += OnCategorySelected;
+        BuildCategoryList();
         BuildTileList();
     }
 
@@ -176,6 +231,111 @@ public sealed partial class TileSpawningUIController : UIController
         StopTilePlacement();
         _window.SearchBar.Clear();
         BuildTileList(string.Empty);
+    }
+
+    private void BuildCategoryList()
+    {
+        if (_window == null || _window.Disposed)
+            return;
+
+        var button = _window.CategoryButton;
+        button.Clear();
+
+        var categories = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        var uncategorised = false;
+        foreach (var def in _tiles)
+        {
+            if (def.EditorHidden)
+                continue;
+
+            if (def.EditorCategories.Count == 0)
+                uncategorised = true;
+
+            foreach (var category in def.EditorCategories)
+            {
+                categories.Add(category);
+            }
+        }
+
+        button.AddItem(Loc.GetString("tile-spawn-window-category-all"));
+        foreach (var category in categories)
+        {
+            button.AddItem(category);
+            button.SetItemMetadata(button.ItemCount - 1, category);
+        }
+
+        if (uncategorised)
+        {
+            button.AddItem(Loc.GetString("tile-spawn-window-category-none"));
+            button.SetItemMetadata(button.ItemCount - 1, string.Empty);
+        }
+
+        var selected = 0;
+        for (var i = 0; i < button.ItemCount; i++)
+        {
+            if (button.GetItemMetadata(i) as string == _category)
+                selected = i;
+        }
+
+        button.Select(selected);
+        _category = button.GetItemMetadata(selected) as string;
+    }
+
+    private void OnCategorySelected(OptionButton.ItemSelectedEventArgs args)
+    {
+        if (_window == null || _window.Disposed)
+            return;
+
+        args.Button.SelectId(args.Id);
+        _category = args.Button.SelectedMetadata as string;
+        BuildTileList(_window.SearchBar.Text);
+    }
+
+    private bool InCategory(ITileDefinition def)
+    {
+        if (_category == null)
+            return true;
+
+        if (_category.Length == 0)
+            return def.EditorCategories.Count == 0;
+
+        foreach (var category in def.EditorCategories)
+        {
+            if (string.Equals(category, _category, StringComparison.CurrentCultureIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Every space-separated term has to match the tile's name, ID or one of its categories.
+    /// </summary>
+    private static bool MatchesSearch(ITileDefinition def, string name, string[] terms)
+    {
+        foreach (var term in terms)
+        {
+            if (name.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+                def.ID.Contains(term, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var found = false;
+            foreach (var category in def.EditorCategories)
+            {
+                if (category.Contains(term, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+                return false;
+        }
+
+        return true;
     }
 
     private void OnTileSearchChanged(LineEdit.LineEditEventArgs args)
@@ -247,14 +407,11 @@ public sealed partial class TileSpawningUIController : UIController
 
         _window.TileList.Clear();
 
-        IEnumerable<ITileDefinition> tileDefs = _tiles.Where(def => !def.EditorHidden);
+        IEnumerable<ITileDefinition> tileDefs = _tiles.Where(def => !def.EditorHidden && InCategory(def));
 
-        if (!string.IsNullOrEmpty(searchStr))
-        {
-            tileDefs = tileDefs.Where(s =>
-                Loc.GetString(s.Name).Contains(searchStr, StringComparison.CurrentCultureIgnoreCase) ||
-                s.ID.Contains(searchStr, StringComparison.OrdinalIgnoreCase));
-        }
+        var terms = searchStr?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        if (terms.Length > 0)
+            tileDefs = tileDefs.Where(s => MatchesSearch(s, Loc.GetString(s.Name), terms));
 
         tileDefs = tileDefs.OrderBy(d => Loc.GetString(d.Name));
 
@@ -272,6 +429,12 @@ public sealed partial class TileSpawningUIController : UIController
             }
 
             var item = _window.TileList.AddItem(Loc.GetString(entry.Name), texture);
+            item.TooltipEnabled = true;
+            item.TooltipText = entry.EditorCategories.Count == 0
+                ? entry.ID
+                : Loc.GetString("tile-spawn-window-tooltip-categories",
+                    ("id", entry.ID),
+                    ("categories", string.Join(", ", entry.EditorCategories)));
             if (entry.TileId == _currentTileType)
             {
                 item.Selected = true;

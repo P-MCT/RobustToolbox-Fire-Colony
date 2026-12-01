@@ -2180,6 +2180,12 @@ namespace Robust.Shared
         public static readonly CVarDef<int> EntitySpawnOverrideMode =
             CVarDef.Create("ui.entity_spawn.override_mode", 0, CVar.ARCHIVE | CVar.CLIENTONLY);
 
+        /// <summary>
+        /// CMU14: favourite entity prototype IDs in the entity spawn window, separated by ';'.
+        /// </summary>
+        public static readonly CVarDef<string> EntitySpawnFavourites =
+            CVarDef.Create("ui.entity_spawn.favourites", "", CVar.ARCHIVE | CVar.CLIENTONLY);
+
         /*
          * FONT
          */
