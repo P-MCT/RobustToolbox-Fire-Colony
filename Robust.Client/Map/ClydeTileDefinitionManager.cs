@@ -28,6 +28,9 @@ namespace Robust.Client.Map
 
         private ISawmill _sawmill = default!;
 
+        // CMU14: largest tile atlas edge, in pixels, that builds without a warning.
+        private const int MaxTileAtlasSize = 4096;
+
         private Texture? _tileTextureAtlas;
 
         public Texture TileTextureAtlas => _tileTextureAtlas ?? Texture.Transparent;
@@ -130,11 +133,14 @@ namespace Robust.Client.Map
                 image.Blit(new UIBox2i(0, 0, tileSize, tileSize), sheet, Vector2i.Zero);
             }
 
-            if (imgWidth >= 2048 || imgHeight >= 2048)
+            // CMU14 Begin: CMU's colony tile sets outgrow a 2048px atlas. The RSI atlas already assumes 12288px textures,
+            // and GPUs that run the game support at least 4096px, so warn only past that.
+            if (imgWidth > MaxTileAtlasSize || imgHeight > MaxTileAtlasSize)
             {
                 // Sanity warning, some machines don't have textures larger than this and need multiple atlases.
-                _sawmill.Warning($"Tile texture atlas is ({imgWidth} x {imgHeight}), larger than 2048 x 2048. If you really need {tileCount} tiles, file an issue on RobustToolbox.");
+                _sawmill.Warning($"Tile texture atlas is ({imgWidth} x {imgHeight}), larger than {MaxTileAtlasSize} x {MaxTileAtlasSize}. If you really need {tileCount} tiles, file an issue on RobustToolbox.");
             }
+            // CMU14 End
 
             var column = 1;
             var row = 0;
