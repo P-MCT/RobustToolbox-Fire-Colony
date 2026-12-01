@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Utility;
@@ -64,5 +65,11 @@ namespace Robust.Shared.Map
         ///     Allows you to hide tiles from the tile spawn menu.
         /// </summary>
         bool EditorHidden => false;
+
+        /// <summary>
+        ///     Categories the tile spawn menu files this tile under, such as the map or set it comes from.
+        ///     The menu offers them as a filter and matches them when searching.
+        /// </summary>
+        IReadOnlyList<string> EditorCategories => Array.Empty<string>();
     }
 }

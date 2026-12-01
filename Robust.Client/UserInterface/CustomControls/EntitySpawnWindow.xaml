@@ -1,13 +1,23 @@
 <EntitySpawnWindow
     xmlns="https://spacestation14.io"
     Title="{Loc entity-spawn-window-title}"
-    SetSize="350 400"
+    SetSize="400 560"
     MinSize="350 200">
     <BoxContainer Orientation="Vertical">
         <BoxContainer Orientation="Horizontal">
             <LineEdit Name="SearchBar" Access="Public" HorizontalExpand="True" PlaceHolder="{Loc window-search-bar-placeholder}"/>
             <Button Name="ClearButton" Access="Public" Disabled="True" Text="{Loc window-clear-button}" />
         </BoxContainer>
+        <!-- CMU14: categories, origin filter, favourites/recent, sort and ID display. -->
+        <BoxContainer Orientation="Horizontal">
+            <OptionButton Name="CategoryButton" Access="Public" HorizontalExpand="True" ToolTip="{Loc entity-spawn-window-category-tooltip}"/>
+            <OptionButton Name="OriginButton" Access="Public" MinWidth="90" ToolTip="{Loc entity-spawn-window-origin-tooltip}"/>
+        </BoxContainer>
+        <BoxContainer Orientation="Horizontal">
+            <CheckBox Name="ShowIdsCheckbox" Access="Public" Text="{Loc entity-spawn-window-show-ids}"/>
+            <OptionButton Name="SortButton" Access="Public" HorizontalExpand="True"/>
+        </BoxContainer>
+        <Label Name="CountLabel" Access="Public" StyleClasses="LabelSubText"/>
         <ScrollContainer Name="PrototypeScrollContainer" Access="Public" MinSize="200 0" VerticalExpand="True">
             <PrototypeListContainer Name="PrototypeList" Access="Public"/>
         </ScrollContainer>
